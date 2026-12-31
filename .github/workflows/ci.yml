@@ -1,0 +1,34 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux GCC, os: ubuntu-24.04, flags: -DCMAKE_CXX_COMPILER=g++ }
+          - { name: Linux Clang, os: ubuntu-24.04, flags: -DCMAKE_CXX_COMPILER=clang++ }
+          - { name: macOS, os: macos-latest }
+          - { name: Windows MSVC, os: windows-latest }
+          - { name: ASan and UBSan, os: ubuntu-24.04, flags: '-DSTRATA_SANITIZE=address,undefined' }
+          - { name: TSan, os: ubuntu-24.04, flags: -DSTRATA_SANITIZE=thread }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSTRATA_WERROR=ON ${{ matrix.flags }}
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --timeout 300
+      - name: Benchmark smoke test
+        run: cmake -E chdir build cmake -DCONFIG=Release -P ../tools/smoke.cmake
